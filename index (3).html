@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Game Arcade 12</title>
+<style>
+body{margin:0;padding:16px;background:#171a3d;color:#fff;font-family:system-ui,sans-serif;text-align:center}
+h1{color:#ffd166}
+#menu{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:12px;max-width:640px;margin:auto}
+button{padding:18px 10px;border:0;border-radius:12px;background:#4ee0c1;color:#171a3d;font:700 1rem system-ui;cursor:pointer}
+canvas{width:100%;max-width:min(440px,70vh);background:#0d0f2b;border-radius:12px;touch-action:none}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<h1>Game Arcade</h1>
+<div id="menu"></div>
+<div id="play" hidden>
+  <p><button id="back" style="padding:8px 14px">Menu</button> <b id="info"></b></p>
+  <canvas id="c" width="400" height="400"></canvas>
+  <p id="help"></p>
+</div>
+<script>
+const $ = id => document.getElementById(id), ctx = $("c").getContext("2d");
+const R = n => Math.random()*n|0, clamp = (v,a,b) => Math.max(a, Math.min(b, v));
+const shuffle = a => a.sort(() => Math.random() - .5);
+let mx = 200;
+function box(x,y,w,h,c){ ctx.fillStyle=c; ctx.fillRect(x,y,w,h); }
+function dot(x,y,r,c){ ctx.fillStyle=c; ctx.beginPath(); ctx.arc(x,y,r,0,7); ctx.fill(); }
+function text(t,x,y,s=22,c="#fff"){ ctx.fillStyle=c; ctx.font=`bold ${s}px system-ui`; ctx.textAlign="center"; ctx.textBaseline="middle"; ctx.fillText(t,x,y); }
+
+// Each game: [name, help, create]
+const games = [
+["Brick Breaker","Move with mouse or finger.",() => {
+  let x=200,y=340,dx=3,dy=-4;
+  const b=[...Array(32)].map((_,i)=>({x:i%8*50+2,y:30+(i/8|0)*22}));
+  return { step(){ x+=dx; y+=dy; if(x<6||x>394) dx=-dx; if(y<6) dy=-dy;
+      if(dy>0&&y>366&&y<378&&Math.abs(x-mx)<46){ dy=-dy; dx=(x-mx)/10; }
+      const i=b.findIndex(k=>x>k.x&&x<k.x+46&&y>k.y&&y<k.y+18);
+      if(i>=0){ b.splice(i,1); dy=-dy; this.score+=10; }
+      if(!b.length) this.done="You win!"; if(y>400) this.done="Game over"; },
+    draw(){ b.forEach(k=>box(k.x,k.y,46,18,"#ff6b8b")); box(mx-40,372,80,10,"#fff"); dot(x,y,6,"#ffd166"); } };
+}],
+["Ping Pong","Move with mouse or finger. First to 5 wins.",() => {
+  let x=200,y=200,dx=3,dy=4,cpu=200,you=0,it=0;
+  return { step(){ x+=dx; y+=dy; if(x<6||x>394) dx=-dx; cpu+=clamp(x-cpu,-3,3);
+      if(dy>0&&y>370&&y<382&&Math.abs(x-mx)<46){ dy=-dy*1.05; dx=(x-mx)/8; }
+      if(dy<0&&y<30&&y>18&&Math.abs(x-cpu)<46) dy=-dy;
+      if(y<0||y>400){ y<0?you++:it++; x=y=200; dy=y<0?4:-4; dx=R(7)-3; }
+      this.score=you; if(you>4) this.done="You win!"; if(it>4) this.done="Computer wins"; },
+    draw(){ box(mx-40,376,80,10,"#4ee0c1"); box(cpu-40,14,80,10,"#ff6b8b"); dot(x,y,7,"#fff"); text(it,30,170); text(you,30,230); } };
+}],
+["Snake","Arrow keys or swipe.",() => {
+  let s=[[5,10],[4,10]],d=[1,0],n=d,f=[14,10],t=0;
+  return { key(k){ const v={L:[-1,0],R:[1,0],U:[0,-1],D:[0,1]}[k]; if(v[0]!==-d[0]||v[1]!==-d[1]) n=v; },
+    step(){ if(++t%8) return; d=n; const h=[s[0][0]+d[0],s[0][1]+d[1]], eat=h+""===f+""; if(!eat) s.pop();
+      if(h[0]<0||h[0]>19||h[1]<0||h[1]>19||s.some(p=>p+""===h+"")) return this.done="Game over";
+      s.unshift(h); if(eat){ this.score++; do f=[R(20),R(20)]; while(s.some(p=>p+""===f+"")); } },
+    draw(){ s.forEach(p=>box(p[0]*20+1,p[1]*20+1,18,18,"#4ee0c1")); dot(f[0]*20+10,f[1]*20+10,8,"#ff6b8b"); } };
+}],
+["Tic-Tac-Toe","Tap a square. You are X.",() => {
+  const b=Array(9).fill(""), L=["012","345","678","036","147","258","048","246"];
+  const win=p=>L.some(l=>[...l].every(i=>b[i]===p));
+  const spot=p=>b.findIndex((v,i)=>{ if(v) return false; b[i]=p; const w=win(p); b[i]=""; return w; });
+  return { tap(x,y){ const i=(y/134|0)*3+(x/134|0); if(b[i]) return; b[i]="X";
+      if(win("X")) return this.done="You win!"; if(!b.includes("")) return this.done="Draw";
+      let j=spot("O"); if(j<0) j=spot("X"); if(j<0) j=b[4]?shuffle([0,1,2,3,5,6,7,8].filter(k=>!b[k]))[0]:4;
+      b[j]="O"; if(win("O")) this.done="Computer wins"; else if(!b.includes("")) this.done="Draw"; },
+    draw(){ b.forEach((v,i)=>{ const x=i%3*134,y=(i/3|0)*134; box(x+3,y+3,126,126,"#2b2f66"); text(v,x+66,y+66,70,v==="X"?"#4ee0c1":"#ff6b8b"); }); } };
+}],
+["Memory Match","Find all the pairs.",() => {
+  const c=shuffle([..."AABBCCDDEEFFGGHH"]), found=new Set(); let open=[],wait=0;
+  return { tap(x,y){ const i=(y/100|0)*4+(x/100|0); if(wait||found.has(i)||open.includes(i)) return; open.push(i);
+      if(open.length===2){ this.score++; if(c[open[0]]===c[open[1]]){ open.forEach(k=>found.add(k)); open=[]; } else wait=40;
+        if(found.size===16) this.done="Solved!"; } },
+    step(){ if(wait&&!--wait) open=[]; },
+    draw(){ c.forEach((v,i)=>{ const x=i%4*100,y=(i/4|0)*100, up=found.has(i)||open.includes(i); box(x+4,y+4,92,92,up?"#ffd166":"#2b2f66"); if(up) text(v,x+50,y+50,44,"#171a3d"); }); } };
+}],
+["Whack-a-Mole","Hit as many as you can in 30 seconds.",() => {
+  let m=R(9),t=0,time=1800;
+  return { tap(x,y){ if((y/134|0)*3+(x/134|0)===m){ this.score++; m=(m+1+R(8))%9; t=0; } },
+    step(){ if(++t>50){ m=R(9); t=0; } if(!--time) this.done="Time up!"; },
+    draw(){ for(let i=0;i<9;i++) dot(i%3*134+66,(i/3|0)*134+66,52,i===m?"#ff9f68":"#2b2f66"); text(Math.ceil(time/60)+"s",200,12,18); } };
+}],
+["Flappy Bird","Tap or press Up to fly.",() => {
+  let y=200,v=0,x=400,g=100;
+  return { tap(){ v=-6; }, key(k){ if(k==="U") v=-6; },
+    step(){ v+=.3; y+=v; x-=3; if(x<-60){ x=400; g=40+R(200); this.score++; }
+      if(y>390||y<0||(x<112&&x+60>88&&(y<g+10||y>g+130))) this.done="Game over"; },
+    draw(){ box(x,0,60,g,"#4ee0c1"); box(x,g+140,60,400,"#4ee0c1"); dot(100,y,12,"#ffd166"); } };
+}],
+["Car Dodge","Move with mouse or finger.",() => {
+  let o=[],t=0;
+  return { step(){ if(++t%35===0) o.push({x:R(360),y:-60}); o.forEach(c=>c.y+=4+t/600);
+      if(o.some(c=>c.y>290&&c.y<390&&Math.abs(c.x+20-mx)<36)) this.done="Crash!";
+      this.score=t/60|0; o=o.filter(c=>c.y<400); },
+    draw(){ o.forEach(c=>box(c.x,c.y,40,60,"#ff6b8b")); box(mx-18,320,36,60,"#4ee0c1"); } };
+}],
+["Fruit Catch","Catch the fruit. Three misses ends it.",() => {
+  let x=R(360)+20,y=0,miss=0;
+  return { step(){ y+=3+this.score/8; if(y>360&&Math.abs(x-mx)<45){ this.score++; y=0; x=R(360)+20; }
+      if(y>400){ miss++; y=0; x=R(360)+20; } if(miss>2) this.done="Game over"; },
+    draw(){ dot(x,y,14,"#ff9f68"); box(mx-35,372,70,16,"#fff"); text("Misses "+miss+"/3",60,16,16); } };
+}],
+["2048","Arrow keys or swipe.",() => {
+  let b=Array(16).fill(0);
+  const add=()=>{ const e=b.map((v,i)=>v?-1:i).filter(i=>i>=0); if(e.length) b[e[R(e.length)]]=2; };
+  add(); add();
+  return { key(k){ let moved=false;
+      for(let n=0;n<4;n++){ const ids=[0,1,2,3].map(i=>k==="L"?n*4+i:k==="R"?n*4+3-i:k==="U"?i*4+n:(3-i)*4+n);
+        const a=ids.map(i=>b[i]).filter(Boolean);
+        for(let i=0;i<a.length-1;i++) if(a[i]===a[i+1]){ a[i]*=2; this.score+=a[i]; a.splice(i+1,1); }
+        ids.forEach((id,i)=>{ if(b[id]!==(a[i]||0)) moved=true; b[id]=a[i]||0; }); }
+      if(moved) add();
+      if(b.includes(2048)) this.done="You win!";
+      else if(b.every((v,i)=>v&&(i%4===3||v!==b[i+1])&&v!==b[i+4])) this.done="No moves left"; },
+    draw(){ b.forEach((v,i)=>{ const x=i%4*100,y=(i/4|0)*100; box(x+4,y+4,92,92,v?`hsl(${40-Math.log2(v)*25},80%,55%)`:"#2b2f66"); if(v) text(v,x+50,y+50,30); }); } };
+}],
+["Minesweeper","Tap to open. Long-press or right-click to flag.",() => {
+  const mine=new Set(), open=new Set(), flag=new Set();
+  const near=i=>[...Array(64).keys()].filter(j=>Math.abs(j%8-i%8)<2&&Math.abs((j/8|0)-(i/8|0))<2);
+  const count=i=>near(i).filter(j=>mine.has(j)).length;
+  const show=i=>{ if(open.has(i)||flag.has(i)) return; open.add(i); if(!count(i)) near(i).forEach(show); };
+  return { tap(x,y,long){ const i=(y/50|0)*8+(x/50|0);
+      if(long){ if(!open.has(i)) flag.has(i)?flag.delete(i):flag.add(i); return; }
+      if(flag.has(i)) return;
+      while(!open.size&&mine.size<10){ const m=R(64); if(!near(i).includes(m)) mine.add(m); }
+      if(mine.has(i)) return this.done="Boom!"; show(i); if(open.size===54) this.done="You win!"; },
+    draw(){ for(let i=0;i<64;i++){ const x=i%8*50,y=(i/8|0)*50; box(x+2,y+2,46,46,open.has(i)?"#ddd":"#2b2f66");
+        if(open.has(i)&&count(i)) text(count(i),x+25,y+25,22,"#171a3d");
+        if(flag.has(i)) dot(x+25,y+25,10,"#ff6b8b"); if(this.done&&mine.has(i)) text("✹",x+25,y+25,28,"#ff3355"); } } };
+}],
+["Simon Says","Watch the colors, then repeat them.",() => {
+  const col=["#ff3355","#2ecc71","#3498db","#f1c40f"]; let seq=[R(4)],pos=0,t=-30,lit=-1,flash=0;
+  return { step(){ if(flash) flash--; if(t===null) return; t++; const i=Math.floor(t/40);
+      lit=t>=0&&t%40<28&&i<seq.length?seq[i]:-1; if(i>=seq.length){ t=null; pos=0; } },
+    tap(x,y){ if(t!==null) return; const q=(y>200)*2+(x>200); lit=q; flash=12;
+      if(q!==seq[pos]) return this.done="Wrong color";
+      if(++pos===seq.length){ this.score++; seq.push(R(4)); t=-40; } },
+    draw(){ col.forEach((c,i)=>{ ctx.globalAlpha=i===lit&&(t!==null||flash)?1:.35; box(i%2*200+5,(i/2|0)*200+5,190,190,c); }); ctx.globalAlpha=1; } };
+}]
+];
+
+let game=null, current=0, down=null;
+function start(i){ current=i; game=games[i][2](); game.score=0; mx=200; $("menu").hidden=true; $("play").hidden=false; $("help").textContent=games[i][1]; }
+games.forEach((g,i)=>{ const b=document.createElement("button"); b.textContent=g[0]; b.onclick=()=>start(i); $("menu").append(b); });
+$("back").onclick=()=>{ game=null; $("menu").hidden=false; $("play").hidden=true; };
+
+const at=e=>{ const r=$("c").getBoundingClientRect(); return [clamp((e.clientX-r.left)*400/r.width,0,399), clamp((e.clientY-r.top)*400/r.height,0,399)]; };
+$("c").onpointermove=e=>mx=at(e)[0];
+$("c").onpointerdown=e=>{ down={p:at(e),time:Date.now()}; mx=down.p[0]; };
+$("c").oncontextmenu=e=>e.preventDefault();
+$("c").onpointerup=e=>{
+  if(!down) return;
+  const [x,y]=at(e), dx=x-down.p[0], dy=y-down.p[1], long=e.button===2||Date.now()-down.time>400;
+  down=null;
+  if(game.done) return start(current);
+  if(Math.hypot(dx,dy)>30&&game.key) game.key(Math.abs(dx)>Math.abs(dy)?(dx>0?"R":"L"):(dy>0?"D":"U"));
+  else if(game.tap) game.tap(x,y,long);
+};
+addEventListener("keydown",e=>{
+  if(!game||!e.key.startsWith("Arrow")) return;
+  e.preventDefault();
+  if(game.done) return;
+  if(e.key==="ArrowLeft") mx=clamp(mx-30,0,400);
+  if(e.key==="ArrowRight") mx=clamp(mx+30,0,400);
+  if(game.key) game.key(e.key[5]);
+});
+
+let last=0, lag=0;
+requestAnimationFrame(function loop(now){
+  lag+=Math.min(now-last,100); last=now;
+  for(;lag>=1000/60;lag-=1000/60) if(game&&!game.done&&game.step) game.step();
+  if(game){
+    ctx.clearRect(0,0,400,400); game.draw();
+    $("info").textContent=games[current][0]+" · Score "+game.score;
+    if(game.done){ box(0,160,400,80,"rgba(0,0,0,.8)"); text(game.done,200,188,28); text("Tap to play again",200,220,16); }
+  }
+  requestAnimationFrame(loop);
+});
+</script>
+</body>
+</html>
